@@ -1,0 +1,174 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Smart Commute Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <style>
+      body {
+        font-family: "Segoe UI", sans-serif;
+        background: #eef2f7;
+        margin: 0;
+      }
+
+      .header {
+        background: linear-gradient(90deg, #1e88e5, #42a5f5);
+        color: white;
+        padding: 18px;
+        text-align: center;
+        font-size: 22px;
+        font-weight: bold;
+      }
+
+      .container {
+        max-width: 900px;
+        margin: 25px auto;
+      }
+
+      .card {
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+        margin-bottom: 20px;
+      }
+
+      select,
+      button {
+        padding: 8px;
+        margin: 5px;
+        border-radius: 6px;
+        border: 1px solid #ccc;
+      }
+
+      button {
+        background: #1e88e5;
+        color: white;
+        border: none;
+        cursor: pointer;
+        font-weight: bold;
+      }
+
+      button:hover {
+        background: #1565c0;
+      }
+
+      .prediction-box {
+        font-size: 20px;
+        font-weight: bold;
+        margin-top: 10px;
+        color: #1e88e5;
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="header">Smart Commute & Crowd Predictor Dashboard</div>
+
+    <div class="container">
+      <div class="card">
+        <h3>Prediction Controls</h3>
+
+        Stop:
+        <select id="stopSelect"></select>
+
+        <button onclick="predictNow()">Predict Crowd</button>
+
+        <div id="result" class="prediction-box"></div>
+      </div>
+
+      <div class="card">
+        <h3>Crowd Trend</h3>
+        <canvas id="crowdChart" height="120"></canvas>
+      </div>
+    </div>
+
+    <script>
+      let chart;
+      let stopsData = [];
+
+      async function loadStops() {
+        const res = await fetch("http://127.0.0.1:5000/stops");
+        stopsData = await res.json();
+
+        const select = document.getElementById("stopSelect");
+
+        stopsData.slice(0, 50).forEach((stop) => {
+          const opt = document.createElement("option");
+          opt.value = stop.stop_id;
+          opt.text = stop.stop_name;
+          select.appendChild(opt);
+        });
+      }
+
+      loadStops();
+
+      async function predictNow() {
+        const stopId = document.getElementById("stopSelect").value;
+
+        const res = await fetch(`http://127.0.0.1:5000/predict?stop=${stopId}`);
+
+        const data = await res.json();
+
+        document.getElementById("result").innerText =
+          "Crowd Level: " + data.crowd_level;
+
+        drawTrend(stopId);
+      }
+
+      function drawTrend(stopId) {
+        const stop = stopsData.find(
+          (s) => String(s.stop_id) === String(stopId),
+        );
+        if (!stop) return;
+
+        const base = stop.trip_count;
+
+        let hours = [];
+        let values = [];
+
+        for (let h = 6; h <= 22; h++) {
+          let multiplier = 0.3;
+
+          if (h >= 8 && h <= 10) multiplier = 1.0;
+          if (h >= 17 && h <= 20) multiplier = 1.2;
+          if (h >= 11 && h <= 16) multiplier = 0.6;
+
+          hours.push(h);
+          values.push(Math.round((base * multiplier) / 50));
+        }
+
+        drawChart(hours, values);
+      }
+
+      function drawChart(labels, data) {
+        const ctx = document.getElementById("crowdChart");
+
+        if (chart) chart.destroy();
+
+        chart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: "Estimated Crowd Trend",
+                data: data,
+                borderWidth: 3,
+                tension: 0.3,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            scales: {
+              y: {
+                beginAtZero: true,
+              },
+            },
+          },
+        });
+      }
+    </script>
+  </body>
+</html>
